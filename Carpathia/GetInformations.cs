@@ -18,6 +18,8 @@ namespace Carpathia
 {
     public class GetInformations
     {
+        public static string GlobalSystemInfo;
+
         public static (string version, string status) GetVersionAndStatus()
         {
             int MajorVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.Major;
@@ -102,6 +104,7 @@ namespace Carpathia
                 $"System Directory: {Environment.SystemDirectory}\r\n" +
                 $".NET Version: {Environment.Version}\r\n";
             systemInfo += systemProperties;
+            GlobalSystemInfo = systemInfo;
             return systemInfo;
         }
     }

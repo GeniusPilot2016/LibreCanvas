@@ -35,12 +35,12 @@ namespace Carpathia
                 Logger.Log("Application started.", Logger.LogTypes.Info);
                 UpgradeSettingsIfNeeded();
                 Application.Run(new SplashScreen()); // Start with the splash screen
-
             }
             catch (Exception ex)
             {
                 Logger.Log($"Unhandled exception: {ex.Message}\n{ex.StackTrace}", Logger.LogTypes.Error);
-                MessageForm.Show($"An unexpected error occurred:\n{ex.Message}\nThe application will now close.", "Fatal Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                CrashReportingForm crashReportingForm = new CrashReportingForm(ex.GetType().ToString(), ex.Message, ex.StackTrace);
+                crashReportingForm.ShowDialog();
             }
             finally
             {
