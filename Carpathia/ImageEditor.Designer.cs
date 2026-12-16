@@ -247,6 +247,7 @@
             toolStripLabel18 = new ToolStripLabel();
             toolStripSeparator37 = new ToolStripSeparator();
             labelPrompt = new ToolStripLabel();
+            toolStripButton1 = new ToolStripButton();
             textBoxPrompt = new ToolStripTextBox();
             toolStripSeparator34 = new ToolStripSeparator();
             buttonCreate = new ToolStripButton();
@@ -1107,7 +1108,7 @@
             tabPage2.Location = new Point(4, 4);
             tabPage2.Name = "tabPage2";
             tabPage2.Padding = new Padding(3);
-            tabPage2.Size = new Size(231, 751);
+            tabPage2.Size = new Size(231, 724);
             tabPage2.TabIndex = 1;
             tabPage2.Text = "History";
             tabPage2.UseVisualStyleBackColor = true;
@@ -1119,7 +1120,7 @@
             listViewHistory.LargeImageList = imageListHistoryIcons;
             listViewHistory.Location = new Point(3, 3);
             listViewHistory.Name = "listViewHistory";
-            listViewHistory.Size = new Size(225, 745);
+            listViewHistory.Size = new Size(225, 718);
             listViewHistory.TabIndex = 0;
             listViewHistory.UseCompatibleStateImageBehavior = false;
             listViewHistory.View = View.Details;
@@ -1612,7 +1613,7 @@
             flipVTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             flipVTool.Image = Properties.Resources.icons8_flip_vertical_48;
             flipVTool.Name = "flipVTool";
-            flipVTool.Size = new Size(24, 24);
+            flipVTool.Size = new Size(37, 24);
             flipVTool.Text = "Flip V";
             flipVTool.ToolTipText = "Flip V";
             flipVTool.Click += flipVTool_Click;
@@ -1622,7 +1623,7 @@
             grayscaleTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             grayscaleTool.Image = Properties.Resources.icons8_black_and_white_48__1_;
             grayscaleTool.Name = "grayscaleTool";
-            grayscaleTool.Size = new Size(24, 24);
+            grayscaleTool.Size = new Size(24, 38);
             grayscaleTool.Text = "B&W";
             grayscaleTool.ToolTipText = "B&W";
             grayscaleTool.Click += grayscaleTool_Click;
@@ -1632,7 +1633,7 @@
             fitTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             fitTool.Image = Properties.Resources.icons8_fit_to_page_48;
             fitTool.Name = "fitTool";
-            fitTool.Size = new Size(24, 24);
+            fitTool.Size = new Size(24, 38);
             fitTool.Text = "Fit";
             fitTool.ToolTipText = "Fit canvas in workspace";
             fitTool.Click += fitTool_Click;
@@ -2446,10 +2447,10 @@
             toolStripAICreateImage.Dock = DockStyle.None;
             toolStripAICreateImage.GripStyle = ToolStripGripStyle.Hidden;
             toolStripAICreateImage.ImageScalingSize = new Size(20, 20);
-            toolStripAICreateImage.Items.AddRange(new ToolStripItem[] { toolStripLabel18, toolStripSeparator37, labelPrompt, textBoxPrompt, toolStripSeparator34, buttonCreate, buttonClose });
+            toolStripAICreateImage.Items.AddRange(new ToolStripItem[] { toolStripLabel18, toolStripSeparator37, labelPrompt, toolStripButton1, textBoxPrompt, toolStripSeparator34, buttonCreate, buttonClose });
             toolStripAICreateImage.Location = new Point(0, 0);
             toolStripAICreateImage.Name = "toolStripAICreateImage";
-            toolStripAICreateImage.Size = new Size(739, 27);
+            toolStripAICreateImage.Size = new Size(763, 27);
             toolStripAICreateImage.Stretch = true;
             toolStripAICreateImage.TabIndex = 14;
             toolStripAICreateImage.Visible = false;
@@ -2473,12 +2474,23 @@
             labelPrompt.Size = new Size(46, 24);
             labelPrompt.Text = "Prompt";
             // 
+            // toolStripButton1
+            // 
+            toolStripButton1.DisplayStyle = ToolStripItemDisplayStyle.Image;
+            toolStripButton1.Image = Properties.Resources.icons8_dice_48;
+            toolStripButton1.ImageTransparentColor = Color.Magenta;
+            toolStripButton1.Name = "toolStripButton1";
+            toolStripButton1.Size = new Size(24, 24);
+            toolStripButton1.Text = "toolStripButton1";
+            toolStripButton1.Click += toolStripButton1_Click_1;
+            // 
             // textBoxPrompt
             // 
             textBoxPrompt.BorderStyle = BorderStyle.FixedSingle;
             textBoxPrompt.Font = new Font("HarmonyOS Sans", 8.999999F, FontStyle.Regular, GraphicsUnit.Point, 0);
             textBoxPrompt.Name = "textBoxPrompt";
             textBoxPrompt.Size = new Size(500, 27);
+            textBoxPrompt.KeyPress += textBoxPrompt_KeyPress;
             textBoxPrompt.TextChanged += textBoxPrompt_TextChanged;
             // 
             // toolStripSeparator34
@@ -3568,6 +3580,7 @@
         private ToolStripMenuItem statusBarToolStripMenuItem;
         private ToolStripSeparator toolStripSeparator48;
         private ToolStripMenuItem fullScreenToolStripMenuItem;
+        private ToolStripButton toolStripButton1;
     }
 
 }

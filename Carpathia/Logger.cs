@@ -66,10 +66,15 @@ namespace Carpathia
                 "Generative Fill and similar AI image editing tools have revolutionized the way images are edited, allowing for more complex and realistic edits with less effort.",
                 "The use of AI in image editing has raised ethical concerns about the authenticity and manipulation of images.",
                 "Gemini Nano Banana is an AI model developed by Google DeepMind, known for its advanced capabilities in natural language processing and understanding.",
-                "The integration of AI models like Gemini Nano Banana into image editing software has opened up new possibilities for creative expression and efficiency in the digital art world."
+                "The integration of AI models like Gemini Nano Banana into image editing software has opened up new possibilities for creative expression and efficiency in the digital art world.",
+                "The development of AI-powered image editing tools has led to a shift in the skill set required for digital artists, emphasizing creativity and conceptual thinking over technical proficiency.",
+                "The rise of AI in image editing has sparked debates about the future of traditional artistic skills and the role of human creativity in the digital age.",
+                "As AI continues to advance, the collaboration between human artists and AI tools is expected to become more seamless, leading to new forms of artistic expression and innovation in the field of digital art.",
+                "The use of AI in image editing has also raised questions about copyright and intellectual property, as AI-generated content may challenge traditional notions of authorship and ownership.",
+                "The integration of AI models like Gemini Nano Banana into image editing software has the potential to democratize access to advanced creative tools, enabling a wider range of individuals to engage in digital art and design.",
             };
             int funFactIndex = new Random().Next(funFacts.Length);
-            LogText += $"\r\nFun Fact: {funFacts[funFactIndex]}\r\n\r\n";
+            LogText += $"\r\nFun Fact: {funFacts[funFactIndex]}\r\n {GetInformations.getSystemInfo()}\r\n";
             Debug.WriteLine(LogText);
             WriteLogToFile(LogText.TrimEnd());
         }

@@ -9877,6 +9877,11 @@ namespace Carpathia
 
         private async void buttonCreate_Click(object sender, EventArgs e)
         {
+            CreateImageFromToolStrip();
+        }
+
+        private async void CreateImageFromToolStrip()
+        {
             if (CheckIfInternetConnectionAvailable.IsInternetAvailable())
             {
                 string systemInstruction = "Fix the selection-editing pipeline by identifying whether the seam comes from coordinate mapping or generated content.\r\n\r\nFirst, bypass generation and reinsert the unchanged input crop through the exact same processing pipeline. Verify that it aligns with the original without displacement, stretching, or visible seams. Correct any failed mapping before continuing.\r\n\r\nTreat surrounding context as protected reference content. Keep the editable mask separate from the context crop. Composite only through the selection mask, preserving all pixels outside it.\r\n\r\nDo not assume that image-to-image generation preserves geometry or honors a mask. Verify that the backend actually forwards a mask and that the selected model supports masked editing. If either is missing, implement a supported inpainting workflow before claiming seamless selection editing.\r\n\r\nRequest edits only within the mask. Preserve the position and shape of structures crossing its boundary. Reject results that shift those structures; feathering cannot repair displaced sunglasses, whiskers, or contours.\r\n\r\nInspect the actual returned image dimensions and reverse recorded crop, resize, and padding transforms before compositing. Never substitute requested dimensions for measured dimensions.";
@@ -12009,6 +12014,77 @@ namespace Carpathia
             if (this.WindowState != _lastWindowState)
             {
                 _lastWindowState = this.WindowState;
+            }
+        }
+
+        private void toolStripButton1_Click_1(object sender, EventArgs e)
+        {
+            GenerateRandomPrompts();
+        }
+
+        private void GenerateRandomPrompts()
+        {
+            string[] prompts = new string[]
+            {
+                "Change the background to a tropical beach.",
+                "Replace the sky with a dramatic purple sunset.",
+                "Remove the object in the foreground.",
+                "Change the dominant color to emerald green.",
+                "Make the image look like it was taken at night.",
+                "Remove all shadows from the image.",
+                "Cover the ground with fresh snow.",
+                "Add realistic reflections to glossy surfaces.",
+                "Transform the scene into a futuristic cyberpunk environment.",
+                "Turn the image into a realistic LEGO miniature.",
+                "Make everything look like it is made of glass.",
+                "Convert the image into a Renaissance oil painting.",
+                "Transform the scene into a post-apocalyptic world reclaimed by nature.",
+                "Turn the image into a detailed Minecraft landscape.",
+                "Make the entire scene look underwater.",
+                "Transform the image into a miniature snow globe.",
+                "Add cinematic orange and teal color grading.",
+                "Add volumetric sunlight coming from the upper left corner.",
+                "Create a mysterious atmosphere with dense fog.",
+                "Add realistic neon purple and blue lighting.",
+                "Make the scene look like a photograph from 1985.",
+                "Add a thunderstorm with dramatic lightning.",
+                "Illuminate the scene using moonlight.",
+                "Add a realistic golden-hour lighting effect.",
+                "Add a small red dragon in the background.",
+                "Replace wooden surfaces with polished marble.",
+                "Make the main object appear to float.",
+                "Add colorful butterflies around the main subject.",
+                "Replace the ground with a reflective water surface.",
+                "Cover the main object with green moss.",
+                "Add a futuristic holographic display beside the subject.",
+                "Transform the main object into solid gold.",
+                "Change the camera perspective to a bird's-eye view.",
+                "Extend the image naturally beyond its original boundaries.",
+                "Restore fine details without changing the original composition.",
+                "Change the season from summer to winter while preserving the architecture.",
+                "Convert the scene into a realistic 3D rendered environment.",
+                "Create a double-exposure effect using a mountain landscape.",
+                "Make the foreground sharp and add realistic background bokeh.",
+                "Transform the environment into a zero-gravity scene with floating objects."
+            };
+            Random rnd = new Random();
+            int number = rnd.Next(prompts.Length);
+            textBoxPrompt.Text = prompts[number];
+        }
+
+        private void textBoxPrompt_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (e.KeyChar == (char)Keys.Enter)
+            {
+                e.Handled = true; // Prevent the beep sound
+                if (!string.IsNullOrWhiteSpace(textBoxPrompt.Text) && toolStripAICreateImage.Visible)
+                {
+                    CreateImageFromToolStrip();
+                }
+                else
+                {
+                    SystemSounds.Beep.Play(); // Play a beep sound to indicate that the prompt is empty or the tool is not visible
+                }
             }
         }
     }

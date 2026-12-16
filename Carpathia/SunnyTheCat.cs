@@ -393,7 +393,7 @@ namespace Carpathia
 
             try
             {
-                int reaction = rng.Next(3);
+                int reaction = rng.Next(10); // 0-9
                 string message;
 
                 switch (reaction)
@@ -404,8 +404,32 @@ namespace Carpathia
                     case 1:
                         message = "Purr... I like that!";
                         break;
-                    default:
+                    case 2:
                         message = "Wink! I'm feeling playful!";
+                        break;
+                    case 3:
+                        message = "Meow! Let's have fun!";
+                        break;
+                    case 4:
+                        message = "Purr... I'm happy to see you!";
+                        break;
+                    case 5:
+                        message = "Wink! You're awesome!";
+                        break;
+                    case 6:
+                        message = "Meow! Let's explore together!";
+                        break;
+                    case 7:
+                        message = "Purr... I love this moment!";
+                        break;
+                    case 8:
+                        message = "Wink! You're the best!";
+                        break;
+                    case 9:
+                        message = "Meow! Let's have a great time!";
+                        break;
+                    default:
+                        message = "Meow! I'm Sunny the Cat!";
                         break;
                 }
 
@@ -429,8 +453,41 @@ namespace Carpathia
                         suppressLookPurr = true;
                         break;
 
-                    default:
+                    case 2:
                         SetAnimation(CatAnimation.Wink, playOnce: true);
+                        break;
+
+                    case 3:
+                        PlayMeowSound();
+                        SetAnimation(CatAnimation.Happy, playOnce: true);
+                        break;
+                    case 4:
+                        PlayPurrSound();
+                        SetAnimation(CatAnimation.LookLeftToRight, playOnce: true);
+                        suppressLookPurr = true;
+                        break;
+                    case 5:
+                        SetAnimation(CatAnimation.Wink, playOnce: true);
+                        break;
+                    case 6:
+                        PlayMeowSound();
+                        SetAnimation(CatAnimation.Happy, playOnce: true);
+                        break;
+                    case 7:
+                        PlayPurrSound();
+                        SetAnimation(CatAnimation.LookLeftToRight, playOnce: true);
+                        suppressLookPurr = true;
+                        break;
+                    case 8:
+                        SetAnimation(CatAnimation.Wink, playOnce: true);
+                        break;
+                    case 9:
+                        PlayMeowSound();
+                        SetAnimation(CatAnimation.Happy, playOnce: true);
+                        break;
+                    default:
+                        PlayMeowSound();
+                        SetAnimation(CatAnimation.Happy, playOnce: true);
                         break;
                 }
 
