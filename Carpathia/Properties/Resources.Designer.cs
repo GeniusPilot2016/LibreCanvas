@@ -2117,6 +2117,16 @@ namespace Carpathia.Properties {
         /// <summary>
         ///   System.Drawing.Bitmap türünde yerelleştirilmiş bir kaynak arar.
         /// </summary>
+        internal static System.Drawing.Bitmap icons8_move_48 {
+            get {
+                object obj = ResourceManager.GetObject("icons8-move-48", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap türünde yerelleştirilmiş bir kaynak arar.
+        /// </summary>
         internal static System.Drawing.Bitmap icons8_old_fashioned_family_photo_48 {
             get {
                 object obj = ResourceManager.GetObject("icons8-old-fashioned-family-photo-48", resourceCulture);
@@ -2280,6 +2290,16 @@ namespace Carpathia.Properties {
         internal static System.Drawing.Bitmap icons8_repair_48 {
             get {
                 object obj = ResourceManager.GetObject("icons8-repair-48", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap türünde yerelleştirilmiş bir kaynak arar.
+        /// </summary>
+        internal static System.Drawing.Bitmap icons8_resize_48 {
+            get {
+                object obj = ResourceManager.GetObject("icons8-resize-48", resourceCulture);
                 return ((System.Drawing.Bitmap)(obj));
             }
         }

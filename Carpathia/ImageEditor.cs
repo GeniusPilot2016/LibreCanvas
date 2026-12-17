@@ -145,6 +145,20 @@ namespace Carpathia
         private Color activeTextBackground;
         private bool activeTextFillBackground;
         private bool completingTextEditor;
+        private string editingTextLayerKey;
+        // A move gesture previews a translation without modifying the source bitmap.
+        private string movingLayerKey;
+        private Bitmap movingLayerSource;
+        private Point moveStartScreen, moveOffset;
+        private float moveGestureZoom;
+        private Bitmap movePreviewBitmap;
+        private Bitmap moveFullImage;
+        private Rectangle moveFullBounds;
+        private ResizeDirection layerResizeEdge;
+        private Rectangle layerResizeStart, layerResizeBounds;
+        private TextLayerData layerResizeText;
+        private bool IsLayerResizing => movingLayerKey != null && layerResizeEdge != ResizeDirection.None;
+        // Cached document-space bounds; animation never rescans layer pixels.
         string openedFilePath = string.Empty;
         bool fileSaved = false;
         bool aiGenerated = false;
@@ -152,6 +166,18 @@ namespace Carpathia
         // Layer system. MainBitmap always represents the currently selected/editable layer.
         // Each layer keeps its own bitmap snapshot and listView1 shows its live thumbnail
         // through imageListLayerThumbnails.
+        // Immutable document-space text properties; snapshots can safely share them.
+        private sealed class TextLayerData
+        {
+            public string Content, FontName;
+            public float FontSize;
+            public FontStyle Style;
+            public Color Foreground, Background;
+            public bool FillBackground;
+            public HorizontalAlignment Alignment;
+            public RectangleF Bounds;
+        }
+
         private sealed class EditorLayer : IDisposable
         {
             public string Name { get; set; }
@@ -161,6 +187,12 @@ namespace Carpathia
             public int Opacity { get; set; } = 100;
             public LayerBlendMode BlendMode { get; set; } = LayerBlendMode.Normal;
             public string ThumbnailKey { get; }
+            public TextLayerData TextData { get; set; }
+            public Point MoveOutlineOrigin { get; set; }
+            public RectangleF? PlacedImageBounds { get; set; }
+            // Immutable PNG backing retains pixels beyond the document viewport.
+            public byte[] FullImagePng { get; set; }
+            public Rectangle FullImageBounds { get; set; }
 
             public EditorLayer(string name, Bitmap bitmap, string thumbnailKey = null)
             {
@@ -218,6 +250,11 @@ namespace Carpathia
             public bool Locked { get; }
             public int Opacity { get; }
             public LayerBlendMode BlendMode { get; }
+            public TextLayerData TextData { get; }
+            public Point MoveOutlineOrigin { get; }
+            public RectangleF? PlacedImageBounds { get; }
+            public byte[] FullImagePng { get; }
+            public Rectangle FullImageBounds { get; }
 
             public LayerPropertiesSnapshot(EditorLayer layer)
             {
@@ -227,6 +264,11 @@ namespace Carpathia
                 Locked = layer.Locked;
                 Opacity = layer.Opacity;
                 BlendMode = layer.BlendMode;
+                TextData = layer.TextData;
+                MoveOutlineOrigin = layer.MoveOutlineOrigin;
+                PlacedImageBounds = layer.PlacedImageBounds;
+                FullImagePng = layer.FullImagePng;
+                FullImageBounds = layer.FullImageBounds;
             }
         }
 
@@ -390,6 +432,7 @@ namespace Carpathia
         enum Tools
         {
             Cursor,
+            Move,
             Selection,
             MagicSelection,
             Lasso,
@@ -406,7 +449,8 @@ namespace Carpathia
             Hexagon,
             Text,
             CloneStamp,
-            ColorDrop
+            ColorDrop,
+            Resize
         }
         private enum ResizeDirection
         {
@@ -463,7 +507,8 @@ namespace Carpathia
             Rectangle r = new Rectangle(originalSelectionRectangleLocation, originalSelectionRectangleSize);
             r.Intersect(new Rectangle(Point.Empty, MainBitmap.Size));
             if (r.Width < 1 || r.Height < 1) return;
-            SaveStateForUndo(description: "Crop to selection");
+            SaveStateForUndo(includeAllLayers: editorLayers[activeLayerIndex].FullImagePng != null, description: "Crop to selection");
+            editorLayers[activeLayerIndex].FullImagePng = null;
             var cropped = MainBitmap.Clone(r, PixelFormat.Format32bppArgb);
             MainBitmap.Dispose(); MainBitmap = cropped;
             SetAsUnselected(); RefreshCanvasAfterTransform();
@@ -473,7 +518,8 @@ namespace Carpathia
         {
             if (IsActiveLayerLocked) return;
             if (MainBitmap == null) return;
-            SaveStateForUndo(description: "Rotate canvas"); MainBitmap.RotateFlip(transform); RefreshCanvasAfterTransform();
+            SaveStateForUndo(includeAllLayers: editorLayers[activeLayerIndex].FullImagePng != null, description: "Rotate canvas");
+            editorLayers[activeLayerIndex].FullImagePng = null; MainBitmap.RotateFlip(transform); RefreshCanvasAfterTransform();
         }
 
         private void FitCanvasToWorkspace()
@@ -755,6 +801,21 @@ namespace Carpathia
         private void InitializeComponentAndFont()
         {
             InitializeComponent();
+            resizeTool.CheckOnClick = true;
+            resizeTool.Click -= resizeTool_Click;
+            resizeTool.Click += resizeTool_Click;
+            resizeTool.CheckedChanged -= resizeTool_CheckedChanged;
+            resizeTool.CheckedChanged += resizeTool_CheckedChanged;
+            moveTool.CheckOnClick = true;
+            moveTool.Click -= moveTool_Click;
+            moveTool.Click += moveTool_Click;
+            moveTool.CheckedChanged -= moveTool_CheckedChanged;
+            moveTool.CheckedChanged += moveTool_CheckedChanged;
+            pictureBoxCanvas.MouseCaptureChanged += (sender, args) =>
+            {
+                if (!pictureBoxCanvas.Capture && movingLayerKey != null)
+                    CancelLayerMove();
+            };
 
             // The zoomed canvas is the scrollable content of UIPanel. WinForms
             // AutoScroll cannot reliably reach the far edges of children
@@ -870,14 +931,15 @@ namespace Carpathia
                 .OfType<MovingImageControl>().ToArray();
 
             // Do no repaint work when nothing is showing ants.
-            if (!hasSelection && floating.Length == 0)
+            bool hasMoveOutline = CanShowMoveOutline() && movingLayerKey == null;
+            if (!hasSelection && !hasMoveOutline && floating.Length == 0)
                 return;
 
             marchingAntsOffset += 0.75f;
             if (marchingAntsOffset >= 6f)
                 marchingAntsOffset -= 6f;
 
-            if (hasSelection)
+            if (hasSelection || hasMoveOutline)
                 pictureBoxCanvas.Invalidate();
 
             foreach (MovingImageControl f in floating)
@@ -898,6 +960,7 @@ namespace Carpathia
             // finer. 120 is one standard wheel notch; precision touchpads can
             // provide smaller deltas and therefore get proportionally smaller
             // zoom changes.
+            if (IsLayerResizing) return;
             float wheelSteps = e.Delta / 120f;
             RequestSmoothZoom(0.05f * wheelSteps);
         }
@@ -970,7 +1033,7 @@ namespace Carpathia
             // Compact layer list: one layer per row with a small thumbnail on the left
             // and the layer name on the right. imageListLayerThumbnails remains the
             // single thumbnail source for listView1.
-            imageListLayerThumbnails.ImageSize = new Size(40, 40);
+            imageListLayerThumbnails.ImageSize = new Size(64, 64);
             imageListLayerThumbnails.ColorDepth = ColorDepth.Depth32Bit;
 
             listView1.LargeImageList = null;
@@ -989,6 +1052,22 @@ namespace Carpathia
             listView1.Resize += listView1_LayerListResize;
             listView1.SelectedIndexChanged -= listView1_SelectedIndexChanged_Layers;
             listView1.SelectedIndexChanged += listView1_SelectedIndexChanged_Layers;
+            listView1.CellDoubleClick += (sender, args) =>
+            {
+                if (args.RowIndex >= 0 && args.RowIndex < editorLayers.Count && args.ColumnIndex >= 2)
+                {
+                    EditorLayer layer = editorLayers[args.RowIndex];
+                    if (layer.TextData == null || layer.Locked || !layer.Visible) return;
+                    CommitActiveTextEditor();
+                    int index = FindLayerIndexByKey(layer.ThumbnailKey);
+                    if (index < 0) return;
+                    SwitchToLayer(index);
+                    addTextTool.Checked = true;
+                    ToolStripButtonsClick(addTextTool);
+                    selectedTool = Tools.Text;
+                    BeginTextEdit(Point.Empty, layer);
+                }
+            };
 
             // Do not rely on ImageEditor.Designer.cs to hook the eye buttons. If the
             // Designer already subscribed, -= followed by += keeps exactly one handler.
@@ -1173,7 +1252,7 @@ namespace Carpathia
             for (int i = editorLayers.Count - 1; i >= 0; i--)
             {
                 EditorLayer layer = editorLayers[i];
-                if (!layer.Visible || layer.Opacity <= 0)
+                if (!layer.Visible || layer.Opacity <= 0 || layer.ThumbnailKey == editingTextLayerKey)
                     continue;
                 Bitmap source = (i == activeLayerIndex && activeLayerPreview != null)
                     ? activeLayerPreview : GetLayerBitmapForRender(i);
@@ -1691,6 +1770,7 @@ namespace Carpathia
 
         private void SwitchToLayer(int newIndex)
         {
+            CancelLayerMove();
             if (newIndex < 0 || newIndex >= editorLayers.Count || newIndex == activeLayerIndex)
                 return;
 
@@ -1733,11 +1813,21 @@ namespace Carpathia
                 return;
 
             int selectedIndex = listView1.SelectedIndices[0];
+            if (selectedIndex < 0 || selectedIndex >= editorLayers.Count) return;
+            string key = editorLayers[selectedIndex].ThumbnailKey;
+            CommitActiveTextEditor();
+            selectedIndex = FindLayerIndexByKey(key);
+            if (selectedIndex < 0) return;
             SwitchToLayer(selectedIndex);
+            if (listView1.SelectedIndices.Count == 1 && listView1.SelectedIndices[0] == selectedIndex) return;
+            suppressLayerSelectionChanged = true;
+            try { listView1.SelectedItems.Clear(); listView1.Items[selectedIndex].Selected = true; }
+            finally { suppressLayerSelectionChanged = false; }
         }
 
         private void listView1_LayerVisibilityToggled(object sender, LayerVisibilityToggledEventArgs e)
         {
+            CancelLayerMove();
             if (e.RowIndex < 0 || e.RowIndex >= editorLayers.Count)
                 return;
 
@@ -1778,6 +1868,7 @@ namespace Carpathia
 
         private void listView1_LayerLockToggled(object sender, LayerLockToggledEventArgs e)
         {
+            CancelLayerMove();
             if (e.RowIndex < 0 || e.RowIndex >= editorLayers.Count)
                 return;
 
@@ -1943,7 +2034,7 @@ namespace Carpathia
         {
             Size size = imageListLayerThumbnails.ImageSize;
             if (size.Width < 16 || size.Height < 16)
-                size = new Size(40, 40);
+                size = new Size(64, 64);
 
             var thumbnail = new Bitmap(
                 size.Width,
@@ -1976,11 +2067,11 @@ namespace Carpathia
                     }
                 }
 
-                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
-                g.SmoothingMode = SmoothingMode.HighSpeed;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.SmoothingMode = SmoothingMode.HighQuality;
                 g.CompositingMode = CompositingMode.SourceOver;
-                g.CompositingQuality = CompositingQuality.HighSpeed;
+                g.CompositingQuality = CompositingQuality.HighQuality;
 
                 float scale = Math.Min(
                     (float)size.Width / source.Width,
@@ -1992,6 +2083,8 @@ namespace Carpathia
                 int top = (size.Height - height) / 2;
 
                 // Transparent portions of the layer reveal the checkerboard.
+                using var attributes = new ImageAttributes();
+                attributes.SetWrapMode(WrapMode.TileFlipXY);
                 g.DrawImage(
                     source,
                     new Rectangle(left, top, width, height),
@@ -1999,7 +2092,7 @@ namespace Carpathia
                     0,
                     source.Width,
                     source.Height,
-                    GraphicsUnit.Pixel);
+                    GraphicsUnit.Pixel, attributes);
             }
 
             return thumbnail;
@@ -3283,6 +3376,7 @@ namespace Carpathia
 
         private void RequestSmoothZoom(float delta)
         {
+            CancelLayerMove();
             if (MainBitmap == null || Math.Abs(delta) < 0.00001f)
                 return;
             CommitActiveTextEditor();
@@ -3704,6 +3798,7 @@ namespace Carpathia
         }
         private void ToolStripButtonsClick(ToolStripButton toolStripButton)
         {
+            CancelLayerMove();
             CommitActiveTextEditor();
             CommitFloatingImagesToActiveLayer();
             // Uncheck all ToolStripMenuItems when the ToolStripButton is checked
@@ -3733,6 +3828,7 @@ namespace Carpathia
 
         private void ToolStripMenuItemsClick(object sender)
         {
+            CancelLayerMove();
             CommitActiveTextEditor();
             CommitFloatingImagesToActiveLayer();
             ToolStripMenuItem clickedMenuItem = (ToolStripMenuItem)sender;
@@ -4151,7 +4247,6 @@ namespace Carpathia
         private void mouseTool_Click(object sender, EventArgs e)
         {
             ToolStripButtonsClick(mouseTool);
-
         }
 
         private void drawShapeTool_Click(object sender, EventArgs e)
@@ -4320,6 +4415,7 @@ namespace Carpathia
 
         private void ImageEditor_FormClosing(object sender, FormClosingEventArgs e)
         {
+            CancelLayerMove();
             if (closeConfirmed) return;
             CommitActiveTextEditor();
             if (canvasDocuments.Count == 0)
@@ -4885,6 +4981,38 @@ namespace Carpathia
                 {
                     editorLayers[i].Bitmap?.Dispose();
                     editorLayers[i].Bitmap = rebuilt[i];
+                    editorLayers[i].FullImagePng = null;
+                    editorLayers[i].MoveOutlineOrigin = Point.Empty;
+                    if (editorLayers[i].PlacedImageBounds is RectangleF placed)
+                    {
+                        placed.Offset(offsetX, offsetY);
+                        editorLayers[i].PlacedImageBounds = placed;
+                    }
+                    TextLayerData text = editorLayers[i].TextData;
+                    if (text != null)
+                    {
+                        // A canvas crop may permanently clip glyphs. Preserve the resulting pixels.
+                        if (newWidth < resizeOriginalSize.Width || newHeight < resizeOriginalSize.Height)
+                        {
+                            editorLayers[i].TextData = null;
+                            editorLayers[i].Name = editorLayers[i].Name.Replace("T: ", "");
+                        }
+                        else
+                        {
+                            editorLayers[i].TextData = new TextLayerData
+                            {
+                                Content = text.Content,
+                                FontName = text.FontName,
+                                FontSize = text.FontSize,
+                                Style = text.Style,
+                                Foreground = text.Foreground,
+                                Background = text.Background,
+                                FillBackground = text.FillBackground,
+                                Alignment = text.Alignment,
+                                Bounds = new RectangleF(text.Bounds.X + offsetX, text.Bounds.Y + offsetY, text.Bounds.Width, text.Bounds.Height)
+                            };
+                        }
+                    }
                 }
                 MainBitmap?.Dispose();
                 MainBitmap = new Bitmap(editorLayers[activeLayerIndex >= 0 ? activeLayerIndex : 0].Bitmap);
@@ -5127,6 +5255,12 @@ namespace Carpathia
         {
             if (FinishCanvasGuideDrag(e))
                 return;
+            if (movingLayerKey != null && e.Button == MouseButtons.Left)
+            {
+                if (IsLayerResizing) FinishLayerResize();
+                else FinishLayerMove();
+                return;
+            }
 
             if (IsActiveLayerLocked && isdrawing && !IsNonPaintingTool())
             {
@@ -5306,7 +5440,18 @@ namespace Carpathia
         {
             if (UpdateCanvasGuideDrag(e))
                 return;
+            if (movingLayerKey != null)
+            {
+                if (IsLayerResizing) UpdateLayerResize();
+                else UpdateLayerMove();
+                return;
+            }
 
+            if (selectedTool == Tools.Resize)
+            {
+                pictureBoxCanvas.Cursor = ResizeLayerCursor(HitLayerResizeHandle(e.Location));
+                return;
+            }
             if (IsActiveLayerLocked && isdrawing && !IsNonPaintingTool())
             {
                 isdrawing = false;
@@ -6125,6 +6270,8 @@ namespace Carpathia
                     DrawMarchingAntsRectangle(e.Graphics, SelectionRectangle);
                 }
 
+                DrawMoveLayerOutline(e.Graphics);
+
                 // Draw brush/pen/eraser/spray cursor preview when not drawing
                 if (!isdrawing && MainBitmap != null && isMouseOverCanvas)
                 {
@@ -6555,13 +6702,22 @@ namespace Carpathia
             if (selectedTool == Tools.Text)
             {
                 isdrawing = false;
-                if (e.Button == MouseButtons.Left && !isImageCurrentlyCreating &&
-                    EnsureVisibleLayerForTool())
+                if (e.Button == MouseButtons.Left && !isImageCurrentlyCreating)
                     BeginTextEdit(e.Location);
                 return;
             }
 
             CommitActiveTextEditor();
+            if (selectedTool == Tools.Resize)
+            {
+                if (e.Button == MouseButtons.Left) BeginLayerResize(e.Location);
+                return;
+            }
+            if (selectedTool == Tools.Move)
+            {
+                if (e.Button == MouseButtons.Left) BeginLayerMove();
+                return;
+            }
             paintingMouseButton = e.Button;
             if (!isImageCurrentlyCreating)
             {
@@ -6573,6 +6729,14 @@ namespace Carpathia
                 {
                     isdrawing = false;
                     RenderCompositeToCanvas(force: true);
+                    return;
+                }
+                if (activeLayerIndex >= 0 && activeLayerIndex < editorLayers.Count &&
+                    editorLayers[activeLayerIndex].TextData != null &&
+                    (selectedTool == Tools.Selection || selectedTool == Tools.MagicSelection || selectedTool == Tools.Lasso))
+                {
+                    isdrawing = false;
+                    SystemSounds.Beep.Play();
                     return;
                 }
 
@@ -7574,6 +7738,9 @@ namespace Carpathia
 
         private void SaveStateForUndo(bool includeAllLayers = false, string description = null)
         {
+            EditorLayer rasterizedText = !includeAllLayers && activeLayerIndex >= 0 && activeLayerIndex < editorLayers.Count &&
+                editorLayers[activeLayerIndex].TextData != null ? editorLayers[activeLayerIndex] : null;
+            if (rasterizedText != null) includeAllLayers = true;
             if (MainBitmap != null &&
                 (includeAllLayers ||
                  (activeLayerIndex >= 0 && activeLayerIndex < editorLayers.Count)))
@@ -7614,6 +7781,13 @@ namespace Carpathia
                     description ?? DefaultHistoryDescription()));
 
                 ClearRedoStack();
+                if (rasterizedText != null)
+                {
+                    rasterizedText.PlacedImageBounds = rasterizedText.TextData.Bounds;
+                    rasterizedText.TextData = null;
+                    rasterizedText.Name = rasterizedText.Name.Replace("T: ", "");
+                    listView1.Items[activeLayerIndex].Text = rasterizedText.Name;
+                }
             }
 
             UpdateUndoRedoButtons();
@@ -7681,7 +7855,12 @@ namespace Carpathia
                             Visible = GetVisibilityForRestoredLayer(props),
                             Locked = GetLockForRestoredLayer(props),
                             Opacity = props?.Opacity ?? 100,
-                            BlendMode = props?.BlendMode ?? LayerBlendMode.Normal
+                            BlendMode = props?.BlendMode ?? LayerBlendMode.Normal,
+                            TextData = props?.TextData,
+                            MoveOutlineOrigin = props?.MoveOutlineOrigin ?? Point.Empty,
+                            PlacedImageBounds = props?.PlacedImageBounds,
+                            FullImagePng = props?.FullImagePng,
+                            FullImageBounds = props?.FullImageBounds ?? Rectangle.Empty
                         };
                         editorLayers.Add(layer);
 
@@ -7788,6 +7967,8 @@ namespace Carpathia
 
         private void Undo()
         {
+            CancelLayerMove();
+            CancelActiveTextEditor();
             if (undoStack.Count > 0)
             {
                 LayerCanvasState previousState = undoStack.Pop();
@@ -7800,6 +7981,8 @@ namespace Carpathia
 
         private void Redo()
         {
+            CancelLayerMove();
+            CancelActiveTextEditor();
             if (redoStack.Count > 0)
             {
                 LayerCanvasState nextState = redoStack.Pop();
@@ -7862,84 +8045,113 @@ namespace Carpathia
         }
 
         /// <summary>
-        /// Flatten all floating MovingImageControl objects into the currently
-        /// active bitmap, preserving their exact image-space positions and
-        /// sizes (zoom and the 4px resize gutter are NOT written into pixels).
-        /// One operation creates one undo snapshot for all floating images.
+        /// Commit each placed image as its own transparent raster layer.
+        /// Keep its full placement rectangle, including transparent margins.
         /// </summary>
         private bool CommitFloatingImagesToActiveLayer()
         {
-            if (IsActiveLayerLocked) return false;
             if (committingFloatingImages || MainBitmap == null ||
                 activeLayerIndex < 0 || activeLayerIndex >= editorLayers.Count ||
-                isImageCurrentlyCreating)
-                return false;
+                isImageCurrentlyCreating) return false;
 
-            MovingImageControl[] floatingImages = pictureBoxCanvas.Controls
-                .OfType<MovingImageControl>()
+            var floatingImages = pictureBoxCanvas.Controls.OfType<MovingImageControl>()
                 .Where(item => !item.IsDisposed && item.DisplayImage != null)
-                .Reverse() // back to front, matching WinForms child z-order
-                .ToArray();
-            if (floatingImages.Length == 0)
-                return false;
+                .Reverse().ToArray();
+            if (floatingImages.Length == 0) return false;
 
             committingFloatingImages = true;
+            var prepared = new List<EditorLayer>();
             try
             {
                 CompleteZoomAnimation();
-                foreach (MovingImageControl floating in floatingImages)
-                    floating.CompleteInteraction();
-
-                // Finalize any transformable selection before taking the undo
-                // snapshot. Otherwise a selection can be painted over the new image.
+                CancelLayerMove();
+                CommitActiveTextEditor();
                 SetAsUnselected();
-                SaveStateForUndo(description: "Commit floating image");
-
-                using (Graphics g = Graphics.FromImage(MainBitmap))
+                foreach (var floating in floatingImages)
                 {
-                    g.CompositingMode = CompositingMode.SourceOver;
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.SmoothingMode = SmoothingMode.HighQuality;
-                    g.SetClip(new Rectangle(Point.Empty, MainBitmap.Size));
-
-                    foreach (MovingImageControl floating in floatingImages)
+                    floating.CompleteInteraction();
+                    PointF location = floating.UnzoomedImageLocation;
+                    SizeF size = floating.UnzoomedContentSize;
+                    var bounds = new Rectangle((int)Math.Round(location.X), (int)Math.Round(location.Y),
+                        Math.Max(1, (int)Math.Round(size.Width)), Math.Max(1, (int)Math.Round(size.Height)));
+                    var bitmap = new Bitmap(MainBitmap.Width, MainBitmap.Height, PixelFormat.Format32bppArgb);
+                    using var fullImage = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+                    try
                     {
-                        PointF location = floating.UnzoomedImageLocation;
-                        SizeF contentSize = floating.UnzoomedContentSize;
-                        // RectangleF avoids discarding subpixel placement when an
-                        // object is moved/resized under a non-integral zoom.
-                        RectangleF destination = new RectangleF(
-                            location.X, location.Y,
-                            Math.Max(1f / zoom, contentSize.Width),
-                            Math.Max(1f / zoom, contentSize.Height));
-                        g.DrawImage(floating.DisplayImage, destination);
+                        using (Graphics g = Graphics.FromImage(fullImage))
+                        using (var attributes = new ImageAttributes())
+                        {
+                            g.Clear(Color.Transparent);
+                            g.CompositingMode = CompositingMode.SourceCopy;
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.PixelOffsetMode = PixelOffsetMode.Half;
+                            attributes.SetWrapMode(WrapMode.TileFlipXY);
+                            // Explicit pixel source rectangle prevents source DPI scaling.
+                            g.DrawImage(floating.DisplayImage, new Rectangle(Point.Empty, fullImage.Size),
+                                0, 0, floating.DisplayImage.Width, floating.DisplayImage.Height,
+                                GraphicsUnit.Pixel, attributes);
+                        }
+                        string name = floating.Tag as string;
+                        if (string.IsNullOrWhiteSpace(name)) name = "Pasted image";
+                        using (Graphics g = Graphics.FromImage(bitmap))
+                        {
+                            g.CompositingMode = CompositingMode.SourceCopy;
+                            g.DrawImageUnscaled(fullImage, bounds.Location);
+                        }
+                        prepared.Add(new EditorLayer(name, bitmap)
+                        {
+                            PlacedImageBounds = bounds,
+                            FullImagePng = EncodeFullLayerImage(fullImage),
+                            FullImageBounds = bounds
+                        });
                     }
+                    catch { bitmap.Dispose(); throw; }
                 }
-
-                foreach (MovingImageControl floating in floatingImages)
+                SaveStateForUndo(includeAllLayers: true, description: "Add image layer");
+                SyncActiveLayerFromCanvas();
+                int index = activeLayerIndex;
+                suppressLayerSelectionChanged = true;
+                try
                 {
-                    Image ownedImage = floating.DisplayImage;
+                    foreach (EditorLayer layer in prepared)
+                    {
+                        editorLayers.Insert(index, layer);
+                        listView1.Items.Insert(index, new ListViewItem(layer.Name)
+                        { Tag = layer, ImageKey = layer.ThumbnailKey });
+                    }
+                    prepared.Clear(); // ownership transferred to editorLayers
+                    activeLayerIndex = index;
+                    StopCloneStampStroke();
+                    cloneStampHasSource = false;
+                    cloneStampSourceLayerKey = null;
+                    MainBitmap.Dispose();
+                    MainBitmap = new Bitmap(editorLayers[index].Bitmap);
+                    listView1.SelectedItems.Clear();
+                    listView1.Items[index].Selected = true;
+                    listView1.Items[index].Focused = true;
+                    listView1.Items[index].EnsureVisible();
+                }
+                finally { suppressLayerSelectionChanged = false; }
+                foreach (var floating in floatingImages)
+                {
+                    Image owned = floating.DisplayImage;
                     pictureBoxCanvas.Controls.Remove(floating);
                     floating.Dispose();
-                    // Images dropped from files are owned by these floating
-                    // controls; PictureBox.Dispose does not release Image.
-                    ownedImage?.Dispose();
+                    owned?.Dispose();
                 }
-
-                SyncActiveLayerFromCanvas();
+                for (int i = index; i < index + floatingImages.Length; i++)
+                    RefreshLayerThumbnail(i);
+                UpdateActiveLayerSettingsControls();
                 MarkCompositeDirty();
                 RenderCompositeToCanvas(force: true);
-                MarkLayerThumbnailDirty();
-                RefreshActiveLayerThumbnail();
                 isModified = true;
                 isSaved = false;
                 pictureBoxCanvas.Invalidate();
-                pictureBoxCanvas.Update();
                 return true;
             }
             finally
             {
+                foreach (var layer in prepared) layer.Dispose();
                 committingFloatingImages = false;
             }
         }
@@ -7966,9 +8178,9 @@ namespace Carpathia
         /// Opens a multiline text editor at the clicked *screen* position. Only
         /// CommitActiveTextEditor writes to the document (and creates an undo step).
         /// </summary>
-        private void BeginTextEdit(Point displayPoint)
+        private void BeginTextEdit(Point displayPoint, EditorLayer existingLayer = null)
         {
-            if (IsActiveLayerLocked) return;
+            if (existingLayer != null && (existingLayer.Locked || !existingLayer.Visible)) return;
             CommitActiveTextEditor();
             CompleteZoomAnimation();
             if (MainBitmap == null || isImageCurrentlyCreating)
@@ -7988,12 +8200,20 @@ namespace Carpathia
                 displayPoint.Y >= pictureBoxCanvas.ClientSize.Height)
                 return;
 
-            string fontName = fontsComboBox.Text;
-            float pointSize = Math.Max(1f, Math.Min(1000f, textSize));
+            if (existingLayer == null && activeLayerIndex >= 0 && activeLayerIndex < editorLayers.Count)
+            {
+                EditorLayer candidate = editorLayers[activeLayerIndex];
+                PointF imagePoint = new PointF(displayPoint.X / zoom, displayPoint.Y / zoom);
+                if (candidate.Visible && !candidate.Locked && candidate.TextData != null &&
+                    candidate.TextData.Bounds.Contains(imagePoint)) existingLayer = candidate;
+            }
+            TextLayerData saved = existingLayer?.TextData;
+            string fontName = saved?.FontName ?? fontsComboBox.Text;
+            float pointSize = Math.Max(1f, Math.Min(1000f, saved?.FontSize ?? textSize));
             Font documentFont;
             try
             {
-                documentFont = new Font(fontName, pointSize, fontStyle, GraphicsUnit.Point);
+                documentFont = new Font(fontName, pointSize, saved?.Style ?? fontStyle, GraphicsUnit.Point);
             }
             catch (ArgumentException)
             {
@@ -8001,9 +8221,9 @@ namespace Carpathia
                     FontStyle.Regular, GraphicsUnit.Point);
             }
             activeTextDocumentFont = documentFont;
-            activeTextForeground = color1;
-            activeTextBackground = color2;
-            activeTextFillBackground = backgroundFilling;
+            activeTextForeground = saved?.Foreground ?? color1;
+            activeTextBackground = saved?.Background ?? color2;
+            activeTextFillBackground = saved?.FillBackground ?? backgroundFilling;
 
             // A painted overlay shows the actual canvas through the text. A native
             // TextBox remains the keyboard/clipboard/IME input engine.
@@ -8013,7 +8233,14 @@ namespace Carpathia
             int width = Math.Min(Math.Max(70, (int)Math.Round(260 * zoom)), availableWidth);
             int availableHeight = Math.Max(1, pictureBoxCanvas.ClientSize.Height - top - CanvasTextOverlay.GripHeight);
             int height = Math.Min(Math.Max(28, (int)Math.Ceiling(pointSize * zoom * 1.8f)), availableHeight);
-            activeTextImageLocation = new PointF(left / zoom, (top + CanvasTextOverlay.GripHeight) / zoom);
+            if (saved != null)
+            {
+                left = (int)Math.Round(saved.Bounds.X * zoom);
+                top = (int)Math.Round(saved.Bounds.Y * zoom) - CanvasTextOverlay.GripHeight;
+                width = Math.Max(1, (int)Math.Round(saved.Bounds.Width * zoom));
+                height = Math.Max(1, (int)Math.Round(saved.Bounds.Height * zoom));
+            }
+            activeTextImageLocation = saved?.Bounds.Location ?? new PointF(left / zoom, (top + CanvasTextOverlay.GripHeight) / zoom);
 
             var editor = new TextBox
             {
@@ -8030,8 +8257,9 @@ namespace Carpathia
                 BackColor = activeTextFillBackground ? activeTextBackground : SystemColors.Window,
                 Font = new Font(documentFont.FontFamily,
                     Math.Max(1f, pointSize * zoom), documentFont.Style, GraphicsUnit.Point),
-                TextAlign = textToolAlign == TextToolAlign.Middle ? HorizontalAlignment.Center :
-                    textToolAlign == TextToolAlign.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left
+                Text = saved?.Content ?? string.Empty,
+                TextAlign = saved?.Alignment ?? (textToolAlign == TextToolAlign.Middle ? HorizontalAlignment.Center :
+                    textToolAlign == TextToolAlign.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left)
             };
             activeTextEditor = editor;
             editor.TextChanged += ActiveTextEditor_TextChanged;
@@ -8050,6 +8278,12 @@ namespace Carpathia
                     activeTextImageLocation = new PointF(overlay.Left / zoom,
                         (overlay.Top + CanvasTextOverlay.GripHeight) / zoom);
             };
+            editingTextLayerKey = existingLayer?.ThumbnailKey;
+            if (editingTextLayerKey != null)
+            {
+                MarkCompositeDirty();
+                RenderCompositeToCanvas(force: true);
+            }
             pictureBoxCanvas.Controls.Add(overlay);
             overlay.BringToFront();
             editor.Focus();
@@ -8116,40 +8350,67 @@ namespace Carpathia
                 editor.KeyDown -= ActiveTextEditor_KeyDown;
 
                 string content = editor.Text;
-                if (!string.IsNullOrWhiteSpace(content) && MainBitmap != null && !IsActiveLayerLocked)
+                int existingIndex = FindLayerIndexByKey(editingTextLayerKey);
+                editingTextLayerKey = null;
+                if (MainBitmap != null && (existingIndex >= 0 || !string.IsNullOrWhiteSpace(content)))
                 {
-                    SaveStateForUndo(description: "Text edit"); // Exactly one undo step per committed text.
-                    float contentWidth = Math.Max(1f, editor.ClientSize.Width / zoom);
-                    float contentHeight = Math.Max(1f, editor.ClientSize.Height / zoom);
-                    RectangleF layout = new RectangleF(
-                        activeTextImageLocation.X, activeTextImageLocation.Y,
-                        contentWidth, contentHeight);
-                    using (Graphics graphics = Graphics.FromImage(MainBitmap))
-                    using (StringFormat format = new StringFormat(StringFormat.GenericDefault))
-                    using (SolidBrush foreground = new SolidBrush(activeTextForeground))
+                    if (existingIndex >= 0 && editorLayers[existingIndex].Locked) return;
+                    var data = new TextLayerData
                     {
-                        graphics.CompositingMode = CompositingMode.SourceOver;
-                        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                        graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                        graphics.SetClip(new Rectangle(Point.Empty, MainBitmap.Size));
-                        format.Alignment = editor.TextAlign == HorizontalAlignment.Center
-                            ? StringAlignment.Center : editor.TextAlign == HorizontalAlignment.Right
-                            ? StringAlignment.Far : StringAlignment.Near;
-                        format.LineAlignment = StringAlignment.Near;
-                        if (activeTextFillBackground)
+                        Content = content,
+                        FontName = activeTextDocumentFont.Name,
+                        FontSize = activeTextDocumentFont.SizeInPoints,
+                        Style = activeTextDocumentFont.Style,
+                        Foreground = activeTextForeground,
+                        Background = activeTextBackground,
+                        FillBackground = activeTextFillBackground,
+                        Alignment = editor.TextAlign,
+                        Bounds = new RectangleF(activeTextImageLocation,
+                            new SizeF(Math.Max(1f, editor.ClientSize.Width / zoom),
+                                Math.Max(1f, editor.ClientSize.Height / zoom)))
+                    };
+                    using (Bitmap rendered = RenderTextLayer(data, MainBitmap.Size))
+                    {
+                        SaveStateForUndo(includeAllLayers: true, description: existingIndex < 0 ? "Add text layer" : "Edit text layer");
+                        SyncActiveLayerFromCanvas();
+                        int index = existingIndex >= 0 ? existingIndex : Math.Max(0, activeLayerIndex);
+                        EditorLayer layer;
+                        suppressLayerSelectionChanged = true;
+                        try
                         {
-                            using (SolidBrush background = new SolidBrush(activeTextBackground))
-                                graphics.FillRectangle(background, layout);
+                            if (existingIndex < 0)
+                            {
+                                layer = new EditorLayer(TextLayerName(content), new Bitmap(rendered));
+                                editorLayers.Insert(index, layer);
+                                listView1.Items.Insert(index, new ListViewItem(layer.Name)
+                                { Tag = layer, ImageKey = layer.ThumbnailKey });
+                            }
+                            else
+                            {
+                                layer = editorLayers[index];
+                                layer.Bitmap.Dispose();
+                                layer.Bitmap = new Bitmap(rendered);
+                            }
+                            layer.TextData = data;
+                            layer.PlacedImageBounds = null;
+                            layer.Name = TextLayerName(content);
+                            activeLayerIndex = index;
+                            StopCloneStampStroke();
+                            cloneStampHasSource = false;
+                            cloneStampSourceLayerKey = null;
+                            MainBitmap.Dispose();
+                            MainBitmap = new Bitmap(rendered);
+                            listView1.SelectedItems.Clear();
+                            listView1.Items[index].Selected = true;
+                            listView1.Items[index].Focused = true;
+                            listView1.Items[index].EnsureVisible();
                         }
-                        graphics.DrawString(content, activeTextDocumentFont,
-                            foreground, layout, format);
+                        finally { suppressLayerSelectionChanged = false; }
+                        UpdateActiveLayerSettingsControls();
+                        RefreshLayerThumbnail(index);
+                        isModified = true;
+                        isSaved = false;
                     }
-                    isModified = true;
-                    isSaved = false;
-                    MarkCompositeDirty();
-                    RenderCompositeToCanvas(force: true);
-                    MarkLayerThumbnailDirty();
-                    pictureBoxCanvas.Invalidate();
                 }
             }
             finally
@@ -8160,7 +8421,36 @@ namespace Carpathia
                 activeTextDocumentFont?.Dispose();
                 activeTextDocumentFont = null;
                 completingTextEditor = false;
+                editingTextLayerKey = null;
+                MarkCompositeDirty();
+                RenderCompositeToCanvas(force: true);
             }
+        }
+
+        private static string TextLayerName(string content)
+        {
+            string name = content.Replace("\r", " ").Replace("\n", " ").Trim();
+            return "T: " + (name.Length == 0 ? "Text" : name.Length > 32 ? name.Substring(0, 32) + "…" : name);
+        }
+
+        private static Bitmap RenderTextLayer(TextLayerData data, Size size)
+        {
+            var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            using (Font font = new Font(data.FontName, data.FontSize, data.Style, GraphicsUnit.Point))
+            using (var format = new StringFormat(StringFormat.GenericDefault))
+            using (var brush = new SolidBrush(data.Foreground))
+            {
+                g.Clear(Color.Transparent);
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                format.Alignment = data.Alignment == HorizontalAlignment.Center ? StringAlignment.Center :
+                    data.Alignment == HorizontalAlignment.Right ? StringAlignment.Far : StringAlignment.Near;
+                if (data.FillBackground)
+                    using (var background = new SolidBrush(data.Background)) g.FillRectangle(background, data.Bounds);
+                g.DrawString(data.Content, font, brush, data.Bounds, format);
+            }
+            return bitmap;
         }
 
         private void CancelActiveTextEditor()
@@ -8186,6 +8476,9 @@ namespace Carpathia
                 activeTextDocumentFont?.Dispose();
                 activeTextDocumentFont = null;
                 completingTextEditor = false;
+                editingTextLayerKey = null;
+                MarkCompositeDirty();
+                RenderCompositeToCanvas(force: true);
             }
         }
 
@@ -9190,8 +9483,7 @@ namespace Carpathia
 
         private void Paste()
         {
-            if (IsActiveLayerLocked) return;
-            if (MainBitmap == null)
+            if (MainBitmap == null || isImageCurrentlyCreating)
                 return;
 
             Bitmap bmp = GetClipboardBitmap();
@@ -9209,7 +9501,7 @@ namespace Carpathia
             center.X = Math.Max(0, Math.Min(pictureBoxCanvas.Width, center.X));
             center.Y = Math.Max(0, Math.Min(pictureBoxCanvas.Height, center.Y));
 
-            AddFloatingImage(bmp, center);
+            AddFloatingImage(bmp, center, "Pasted image");
         }
 
         /// <summary>
@@ -10237,6 +10529,11 @@ namespace Carpathia
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             Keys key = keyData & Keys.KeyCode;
+            if (movingLayerKey != null && key == Keys.Escape)
+            {
+                CancelLayerMove();
+                return true;
+            }
 
             if (guideDragging && key == Keys.Escape)
             {
@@ -10339,7 +10636,8 @@ namespace Carpathia
             }
 
             // Keep this operation independently undoable for the active layer.
-            SaveStateForUndo(description: "Clear layer");
+            SaveStateForUndo(includeAllLayers: editorLayers[activeLayerIndex].FullImagePng != null, description: "Clear layer");
+            editorLayers[activeLayerIndex].FullImagePng = null;
 
             // Clear every pixel of the selected/active layer to transparent.
             // SourceCopy is important here: normal SourceOver drawing with a
@@ -10800,19 +11098,22 @@ namespace Carpathia
 
         private void ImageEditor_DragDrop(object sender, DragEventArgs e)
         {
-            string file = ((string[])e.Data.GetData(DataFormats.FileDrop))[0];
-            if (IsImageFile(file))
+            if (e.Data?.GetData(DataFormats.FileDrop) is not string[] files || MainBitmap == null || isImageCurrentlyCreating)
+                return;
+            Point drop = pictureBoxCanvas.PointToClient(new Point(e.X, e.Y));
+            foreach (string file in files)
             {
-                Bitmap image;
-                using (Image loaded = Image.FromFile(file))
-                    image = new Bitmap(loaded);
-
-                Point drop = pictureBoxCanvas.PointToClient(new Point(e.X, e.Y));
-                AddFloatingImage(image, drop);
-            }
-            else
-            {
-                MessageForm.Show("The dropped file is not a valid image.", "Invalid File", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (!IsImageFile(file)) continue;
+                try
+                {
+                    Bitmap image;
+                    using (Image loaded = Image.FromFile(file)) image = new Bitmap(loaded);
+                    AddFloatingImage(image, drop, System.IO.Path.GetFileNameWithoutExtension(file));
+                }
+                catch (Exception ex)
+                {
+                    MessageForm.Show("Could not import image: " + ex.Message, "Import image", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
@@ -10858,13 +11159,13 @@ namespace Carpathia
          /// Any image that is already floating is committed first (like placing a
          /// second object in Photoshop). The control takes ownership of the bitmap.
          /// </summary>
-        private MovingImageControl AddFloatingImage(Bitmap image, Point displayCenter)
+        private void AddFloatingImage(Bitmap image, Point displayCenter, string layerName)
         {
             // Make sure zoom is the final value, not a mid-animation one.
             CompleteZoomAnimation();
             CommitFloatingImagesToActiveLayer();
 
-            MovingImageControl floating = new MovingImageControl(image);
+            MovingImageControl floating = new MovingImageControl(image) { Tag = layerName };
             floating.CommitRequested += (s, _) => CommitFloatingImagesToActiveLayer();
             floating.ApplyZoom(zoom);
             pictureBoxCanvas.Controls.Add(floating);
@@ -10872,7 +11173,8 @@ namespace Carpathia
             floating.FitInside(MainBitmap.Size);        // only shrinks, never enlarges
             floating.CenterAtDisplayPoint(displayCenter);
             floating.BringToFront();
-            return floating;
+            if (CommitFloatingImagesToActiveLayer())
+                moveTool_Click(moveTool, EventArgs.Empty);
         }
 
         private async void expandToolStripMenuItem_Click(object sender, EventArgs e)
@@ -12087,6 +12389,502 @@ namespace Carpathia
                 }
             }
         }
+
+        // Only inspect alpha to determine whether an existing layer can adopt
+        // the placed image rectangle; never use alpha to size the outline.
+        private static bool IsMoveLayerBitmapEmpty(Bitmap source)
+        {
+            if (!Image.IsAlphaPixelFormat(source.PixelFormat)) return false;
+            using (var copy = source.Clone(new Rectangle(Point.Empty, source.Size), PixelFormat.Format32bppArgb))
+            {
+                BitmapData data = copy.LockBits(new Rectangle(Point.Empty, copy.Size),
+                    ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    byte[] row = new byte[copy.Width * 4];
+                    for (int y = 0; y < copy.Height; y++)
+                    {
+                        Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, row.Length);
+                        for (int x = 3; x < row.Length; x += 4)
+                            if (row[x] != 0) return false;
+                    }
+                    return true;
+                }
+                finally { copy.UnlockBits(data); }
+            }
+        }
+
+        private bool CanShowMoveOutline() => ((selectedTool == Tools.Move && moveTool.Checked) ||
+            (selectedTool == Tools.Resize && resizeTool.Checked)) && MainBitmap != null && activeLayerIndex >= 0 &&
+            activeLayerIndex < editorLayers.Count && editorLayers[activeLayerIndex].Visible &&
+            editingTextLayerKey == null;
+
+        private void DrawMoveLayerOutline(Graphics graphics)
+        {
+            if (!CanShowMoveOutline()) return;
+
+            EditorLayer layer = editorLayers[activeLayerIndex];
+            RectangleF bounds = IsLayerResizing ? layerResizeBounds : GetResizeLayerBounds(layer);
+            if (!IsLayerResizing && movingLayerKey == layer.ThumbnailKey)
+                bounds.Offset(moveOffset.X, moveOffset.Y);
+            float sx = pictureBoxCanvas.ClientSize.Width / (float)MainBitmap.Width;
+            float sy = pictureBoxCanvas.ClientSize.Height / (float)MainBitmap.Height;
+            RectangleF outline = new RectangleF(bounds.X * sx, bounds.Y * sy,
+                bounds.Width * sx, bounds.Height * sy);
+            // Do not clamp off-canvas edges back onto the canvas border.
+            // The PictureBox clips the frame naturally, just as it clips the image.
+            GraphicsState state = graphics.Save();
+            try
+            {
+                graphics.SmoothingMode = SmoothingMode.None;
+                graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                var (blackPen, whitePen) = CreateMarchingAntsPens();
+                using (blackPen)
+                using (whitePen)
+                {
+                    // Freeze the dash pattern during a drag; only the frame position moves.
+                    if (movingLayerKey == layer.ThumbnailKey)
+                        whitePen.DashOffset = 0f;
+                    const float inset = 1.5f;
+                    if (outline.Width > inset * 2 && outline.Height > inset * 2)
+                    {
+                        outline.Inflate(-inset, -inset);
+                        graphics.DrawRectangle(blackPen, outline.X, outline.Y, outline.Width, outline.Height);
+                        graphics.DrawRectangle(whitePen, outline.X, outline.Y, outline.Width, outline.Height);
+                    }
+                }
+            }
+            finally { graphics.Restore(state); }
+            if (selectedTool == Tools.Resize && !layer.Locked)
+                foreach (var handle in LayerResizeHandles(bounds))
+                {
+                    Rectangle r = HandleRectangle(handle.Value);
+                    graphics.FillRectangle(Brushes.White, r);
+                    graphics.DrawRectangle(Pens.Black, r);
+                }
+        }
+
+        private static byte[] EncodeFullLayerImage(Bitmap bitmap)
+        {
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, ImageFormat.Png);
+            return stream.ToArray();
+        }
+
+        private static Rectangle VisibleLayerPixelBounds(Bitmap bitmap)
+        {
+            using var copy = bitmap.Clone(new Rectangle(Point.Empty, bitmap.Size), PixelFormat.Format32bppArgb);
+            BitmapData data = copy.LockBits(new Rectangle(Point.Empty, copy.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                int left = copy.Width, top = copy.Height, right = -1, bottom = -1;
+                byte[] row = new byte[copy.Width * 4];
+                for (int y = 0; y < copy.Height; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, row.Length);
+                    for (int x = 0; x < copy.Width; x++)
+                    {
+                        if (row[x * 4 + 3] == 0) continue;
+                        left = Math.Min(left, x); right = Math.Max(right, x);
+                        top = Math.Min(top, y); bottom = y;
+                    }
+                }
+                return right < 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+            }
+            finally { copy.UnlockBits(data); }
+        }
+
+        // Merge current on-canvas edits (including erased pixels) into the retained
+        // image. Only the viewport is overwritten; invisible pixels survive.
+        private static Bitmap MergeFullLayerImage(EditorLayer layer, Bitmap canvas, out Rectangle bounds)
+        {
+            Rectangle visible = VisibleLayerPixelBounds(canvas);
+            bounds = visible.IsEmpty ? layer.FullImageBounds : Rectangle.Union(layer.FullImageBounds, visible);
+            using var stream = new MemoryStream(layer.FullImagePng, false);
+            using var retained = new Bitmap(stream);
+            var result = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+            try
+            {
+                using var g = Graphics.FromImage(result);
+                g.CompositingMode = CompositingMode.SourceCopy;
+                g.Clear(Color.Transparent);
+                g.DrawImageUnscaled(retained, layer.FullImageBounds.X - bounds.X, layer.FullImageBounds.Y - bounds.Y);
+                g.DrawImageUnscaled(canvas, -bounds.X, -bounds.Y);
+                return result;
+            }
+            catch { result.Dispose(); throw; }
+        }
+
+        private void BeginLayerMove()
+        {
+            CancelLayerMove();
+            if (isImageCurrentlyCreating || MainBitmap == null ||
+                activeLayerIndex < 0 || activeLayerIndex >= editorLayers.Count ||
+                IsActiveLayerLocked || !editorLayers[activeLayerIndex].Visible)
+                return;
+
+            CompleteZoomAnimation();
+            // Move targets the entire selected layer, not a floating selection.
+            if (isSelected) SetAsUnselected();
+            CancelFilters();
+            isdrawing = false;
+            movingLayerSource = MainBitmap;
+            EditorLayer movingLayer = editorLayers[activeLayerIndex];
+            if (movingLayer.FullImagePng != null)
+                moveFullImage = MergeFullLayerImage(movingLayer, MainBitmap, out moveFullBounds);
+            movingLayerKey = editorLayers[activeLayerIndex].ThumbnailKey;
+            moveStartScreen = Cursor.Position;
+            moveGestureZoom = Math.Max(0.001f, zoom);
+            moveOffset = Point.Empty;
+            pictureBoxCanvas.Capture = true;
+            pictureBoxCanvas.Invalidate();
+        }
+
+        private bool MoveTargetIsValid() => movingLayerKey != null &&
+            activeLayerIndex >= 0 && activeLayerIndex < editorLayers.Count &&
+            editorLayers[activeLayerIndex].ThumbnailKey == movingLayerKey &&
+            editorLayers[activeLayerIndex].Visible && !IsActiveLayerLocked &&
+            ReferenceEquals(MainBitmap, movingLayerSource) && selectedTool == Tools.Move;
+
+        private static TextLayerData OffsetTextData(TextLayerData original, Point offset)
+        {
+            RectangleF bounds = original.Bounds;
+            bounds.Offset(offset.X, offset.Y);
+            // Never mutate shared history snapshots.
+            return new TextLayerData
+            {
+                Content = original.Content,
+                FontName = original.FontName,
+                FontSize = original.FontSize,
+                Style = original.Style,
+                Foreground = original.Foreground,
+                Background = original.Background,
+                FillBackground = original.FillBackground,
+                Alignment = original.Alignment,
+                Bounds = bounds
+            };
+        }
+
+        private void UpdateLayerMove()
+        {
+            if (!MoveTargetIsValid()) { CancelLayerMove(); return; }
+            Point cursor = Cursor.Position;
+            Point offset = new Point(
+                (int)Math.Round((cursor.X - moveStartScreen.X) / (double)moveGestureZoom),
+                (int)Math.Round((cursor.Y - moveStartScreen.Y) / (double)moveGestureZoom));
+            if (offset == moveOffset) return;
+            TextLayerData text = editorLayers[activeLayerIndex].TextData;
+            Bitmap next;
+            if (text != null)
+                next = RenderTextLayer(OffsetTextData(text, offset), movingLayerSource.Size);
+            else
+            {
+                next = new Bitmap(movingLayerSource.Width, movingLayerSource.Height, PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(next))
+                {
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.Clear(Color.Transparent);
+                    if (moveFullImage != null)
+                        g.DrawImageUnscaled(moveFullImage, moveFullBounds.X + offset.X, moveFullBounds.Y + offset.Y);
+                    else
+                        g.DrawImageUnscaled(movingLayerSource, offset.X, offset.Y);
+                }
+            }
+            movePreviewBitmap?.Dispose();
+            movePreviewBitmap = next;
+            moveOffset = offset;
+            ShowActiveLayerPreview(next);
+        }
+
+        private void FinishLayerMove()
+        {
+            UpdateLayerMove();
+            if (!MoveTargetIsValid() || moveOffset == Point.Empty || movePreviewBitmap == null)
+            {
+                CancelLayerMove();
+                return;
+            }
+            EditorLayer layer = editorLayers[activeLayerIndex];
+            TextLayerData text = layer.TextData;
+            SaveStateForUndo(includeAllLayers: true, description: "Move layer");
+            if (moveFullImage != null)
+            {
+                layer.FullImagePng = EncodeFullLayerImage(moveFullImage);
+                moveFullBounds.Offset(moveOffset);
+                layer.FullImageBounds = moveFullBounds;
+                moveFullImage.Dispose();
+                moveFullImage = null;
+            }
+            Bitmap moved = movePreviewBitmap;
+            movePreviewBitmap = null;
+            Point offset = moveOffset;
+            movingLayerKey = null;
+            movingLayerSource = null;
+            pictureBoxCanvas.Capture = false;
+            Bitmap old = MainBitmap;
+            MainBitmap = moved;
+            old.Dispose();
+            if (text != null) layer.TextData = OffsetTextData(text, offset);
+            if (layer.PlacedImageBounds is RectangleF placed)
+            {
+                placed.Offset(offset.X, offset.Y);
+                layer.PlacedImageBounds = placed;
+            }
+            layer.MoveOutlineOrigin = new Point(layer.MoveOutlineOrigin.X + offset.X,
+                layer.MoveOutlineOrigin.Y + offset.Y);
+            moveOffset = Point.Empty;
+            SyncActiveLayerFromCanvas();
+            cloneStampHasSource = false;
+            cloneStampSourceLayerKey = null;
+            isModified = true;
+            isSaved = false;
+            MarkLayerThumbnailDirty();
+            RenderCompositeToCanvas(force: true);
+            RefreshActiveLayerThumbnail();
+            pictureBoxCanvas.Invalidate();
+        }
+
+        private void CancelLayerMove()
+        {
+            if (movingLayerKey == null) return;
+            movingLayerKey = null;
+            layerResizeEdge = ResizeDirection.None;
+            layerResizeText = null;
+            movingLayerSource = null;
+            movePreviewBitmap?.Dispose();
+            movePreviewBitmap = null;
+            moveFullImage?.Dispose();
+            moveFullImage = null;
+            moveOffset = Point.Empty;
+            pictureBoxCanvas.Capture = false;
+            MarkCompositeDirty();
+            RenderCompositeToCanvas(force: true);
+        }
+
+        private void moveTool_Click(object sender, EventArgs e)
+        {
+            moveTool.Checked = true;
+            ToolStripButtonsClick(moveTool);
+            selectedTool = Tools.Move;
+            pictureBoxCanvas.Invalidate();
+        }
+
+        private void moveTool_CheckedChanged(object sender, EventArgs e)
+        {
+            if (moveTool.Checked)
+            {
+                selectedTool = Tools.Move;
+                pictureBoxCanvas.Cursor = Cursors.SizeAll;
+            }
+            else
+            {
+                CancelLayerMove();
+                pictureBoxCanvas.Cursor = Cursors.Default;
+            }
+            pictureBoxCanvas.Invalidate();
+        }
+
+        private void resizeTool_Click(object sender, EventArgs e)
+        {
+            resizeTool.Checked = true;
+            ToolStripButtonsClick(resizeTool);
+            selectedTool = Tools.Resize;
+            pictureBoxCanvas.Invalidate();
+        }
+
+        private void resizeTool_CheckedChanged(object sender, EventArgs e)
+        {
+            if (resizeTool.Checked) selectedTool = Tools.Resize;
+            else if (IsLayerResizing) CancelLayerMove();
+            pictureBoxCanvas.Cursor = Cursors.Default;
+            pictureBoxCanvas.Invalidate();
+        }
+
+        private RectangleF GetResizeLayerBounds(EditorLayer layer) =>
+            layer.TextData?.Bounds ?? (layer.FullImagePng != null ? (RectangleF?)layer.FullImageBounds : null)
+            ?? layer.PlacedImageBounds ?? new RectangleF(layer.MoveOutlineOrigin, MainBitmap.Size);
+
+        private Dictionary<ResizeDirection, PointF> LayerResizeHandles(RectangleF bounds)
+        {
+            float sx = pictureBoxCanvas.ClientSize.Width / (float)MainBitmap.Width;
+            float sy = pictureBoxCanvas.ClientSize.Height / (float)MainBitmap.Height;
+            float l = bounds.Left * sx, r = bounds.Right * sx, t = bounds.Top * sy, b = bounds.Bottom * sy;
+            float mx = (l + r) / 2, my = (t + b) / 2;
+            // Keep handles on the viewport edge reachable without changing layer geometry.
+            PointF P(float x, float y) => new PointF(
+                x == 0 ? 4 : x == pictureBoxCanvas.ClientSize.Width ? x - 5 : x,
+                y == 0 ? 4 : y == pictureBoxCanvas.ClientSize.Height ? y - 5 : y);
+            return new Dictionary<ResizeDirection, PointF> {
+                { ResizeDirection.TopLeft, P(l,t) }, { ResizeDirection.Top, P(mx,t) },
+                { ResizeDirection.TopRight, P(r,t) }, { ResizeDirection.Right, P(r,my) },
+                { ResizeDirection.BottomRight, P(r,b) }, { ResizeDirection.Bottom, P(mx,b) },
+                { ResizeDirection.BottomLeft, P(l,b) }, { ResizeDirection.Left, P(l,my) }
+            };
+        }
+
+        private static Rectangle HandleRectangle(PointF p) =>
+            new Rectangle((int)Math.Round(p.X) - 4, (int)Math.Round(p.Y) - 4, 8, 8);
+
+        private ResizeDirection HitLayerResizeHandle(Point p)
+        {
+            if (!CanShowMoveOutline() || IsActiveLayerLocked) return ResizeDirection.None;
+            foreach (var handle in LayerResizeHandles(GetResizeLayerBounds(editorLayers[activeLayerIndex])))
+            {
+                Rectangle hit = HandleRectangle(handle.Value);
+                hit.Inflate(3, 3);
+                if (hit.Contains(p)) return handle.Key;
+            }
+            return ResizeDirection.None;
+        }
+
+        private static Cursor ResizeLayerCursor(ResizeDirection edge) => edge switch
+        {
+            ResizeDirection.Left or ResizeDirection.Right => Cursors.SizeWE,
+            ResizeDirection.Top or ResizeDirection.Bottom => Cursors.SizeNS,
+            ResizeDirection.TopLeft or ResizeDirection.BottomRight => Cursors.SizeNWSE,
+            ResizeDirection.TopRight or ResizeDirection.BottomLeft => Cursors.SizeNESW,
+            _ => Cursors.Default
+        };
+
+        private void BeginLayerResize(Point location)
+        {
+            CancelLayerMove();
+            if (isImageCurrentlyCreating || MainBitmap == null) return;
+            CompleteZoomAnimation();
+            var edge = HitLayerResizeHandle(location);
+            if (edge == ResizeDirection.None) return;
+            if (isSelected) SetAsUnselected();
+            CancelFilters();
+            EditorLayer layer = editorLayers[activeLayerIndex];
+            layerResizeText = layer.TextData;
+            Rectangle bounds = Rectangle.Round(GetResizeLayerBounds(layer));
+            if (layerResizeText == null)
+            {
+                if (layer.FullImagePng != null)
+                    moveFullImage = MergeFullLayerImage(layer, MainBitmap, out bounds);
+                else
+                {
+                    // For raster layers without retained pixels, use their current viewport.
+                    bounds = new Rectangle(Point.Empty, MainBitmap.Size);
+                    moveFullImage = new Bitmap(MainBitmap);
+                }
+            }
+            layerResizeStart = layerResizeBounds = bounds;
+            layerResizeEdge = edge;
+            movingLayerSource = MainBitmap;
+            movingLayerKey = layer.ThumbnailKey;
+            moveStartScreen = Cursor.Position;
+            moveGestureZoom = Math.Max(.001f, zoom);
+            isdrawing = false;
+            pictureBoxCanvas.Capture = true;
+            pictureBoxCanvas.Invalidate();
+        }
+
+        private bool ResizeTargetValid() => IsLayerResizing && selectedTool == Tools.Resize &&
+            activeLayerIndex >= 0 && activeLayerIndex < editorLayers.Count &&
+            editorLayers[activeLayerIndex].ThumbnailKey == movingLayerKey &&
+            editorLayers[activeLayerIndex].Visible && !IsActiveLayerLocked &&
+            ReferenceEquals(MainBitmap, movingLayerSource);
+
+        private TextLayerData ResizedText(Rectangle bounds)
+        {
+            var text = OffsetTextData(layerResizeText, Point.Empty);
+            text.Bounds = bounds;
+            text.FontSize = Math.Max(1f, Math.Min(4096f, text.FontSize * bounds.Height / Math.Max(1f, layerResizeStart.Height)));
+            return text;
+        }
+
+        private static void DrawResizedLayer(Graphics g, Bitmap source, Rectangle bounds)
+        {
+            g.CompositingMode = CompositingMode.SourceCopy;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            using var attributes = new ImageAttributes();
+            attributes.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(source, bounds, 0, 0, source.Width, source.Height, GraphicsUnit.Pixel, attributes);
+        }
+
+        private void UpdateLayerResize()
+        {
+            if (!ResizeTargetValid()) { CancelLayerMove(); return; }
+            Point cursor = Cursor.Position;
+            int dx = (int)Math.Round((cursor.X - moveStartScreen.X) / moveGestureZoom);
+            int dy = (int)Math.Round((cursor.Y - moveStartScreen.Y) / moveGestureZoom);
+            Rectangle a = layerResizeStart;
+            bool left = layerResizeEdge is ResizeDirection.Left or ResizeDirection.TopLeft or ResizeDirection.BottomLeft;
+            bool right = layerResizeEdge is ResizeDirection.Right or ResizeDirection.TopRight or ResizeDirection.BottomRight;
+            bool top = layerResizeEdge is ResizeDirection.Top or ResizeDirection.TopLeft or ResizeDirection.TopRight;
+            bool bottom = layerResizeEdge is ResizeDirection.Bottom or ResizeDirection.BottomLeft or ResizeDirection.BottomRight;
+            int w = Math.Clamp(a.Width + (left ? -dx : right ? dx : 0), 1, MaxCanvasDimension);
+            int h = Math.Clamp(a.Height + (top ? -dy : bottom ? dy : 0), 1, MaxCanvasDimension);
+            if ((ModifierKeys & Keys.Shift) != 0 && (left || right) && (top || bottom))
+            {
+                double scale = Math.Abs(w / (double)a.Width - 1) >= Math.Abs(h / (double)a.Height - 1)
+                    ? w / (double)a.Width : h / (double)a.Height;
+                scale = Math.Min(scale, MaxCanvasDimension / (double)Math.Max(a.Width, a.Height));
+                w = Math.Max(1, (int)Math.Round(a.Width * scale));
+                h = Math.Max(1, (int)Math.Round(a.Height * scale));
+            }
+            var bounds = new Rectangle(left ? a.Right - w : a.X, top ? a.Bottom - h : a.Y, w, h);
+            if (bounds == layerResizeBounds) return;
+            Bitmap next;
+            if (layerResizeText != null) next = RenderTextLayer(ResizedText(bounds), MainBitmap.Size);
+            else
+            {
+                next = new Bitmap(MainBitmap.Width, MainBitmap.Height, PixelFormat.Format32bppArgb);
+                using var g = Graphics.FromImage(next);
+                DrawResizedLayer(g, moveFullImage, bounds);
+            }
+            movePreviewBitmap?.Dispose();
+            movePreviewBitmap = next;
+            layerResizeBounds = bounds;
+            ShowActiveLayerPreview(next);
+        }
+
+        private void FinishLayerResize()
+        {
+            UpdateLayerResize();
+            if (!ResizeTargetValid() || layerResizeBounds == layerResizeStart || movePreviewBitmap == null)
+            { CancelLayerMove(); return; }
+            EditorLayer layer = editorLayers[activeLayerIndex];
+            byte[] png = null;
+            if (layerResizeText == null)
+            {
+                using var full = new Bitmap(layerResizeBounds.Width, layerResizeBounds.Height, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(full))
+                    DrawResizedLayer(g, moveFullImage, new Rectangle(Point.Empty, full.Size));
+                png = EncodeFullLayerImage(full);
+            }
+            SaveStateForUndo(includeAllLayers: true, description: "Resize layer");
+            if (layerResizeText != null) layer.TextData = ResizedText(layerResizeBounds);
+            else
+            {
+                layer.FullImagePng = png;
+                layer.FullImageBounds = layerResizeBounds;
+                layer.PlacedImageBounds = layerResizeBounds;
+                layer.MoveOutlineOrigin = layerResizeBounds.Location;
+            }
+            Bitmap old = MainBitmap;
+            MainBitmap = movePreviewBitmap;
+            movePreviewBitmap = null;
+            movingLayerKey = null;
+            movingLayerSource = null;
+            layerResizeEdge = ResizeDirection.None;
+            layerResizeText = null;
+            moveFullImage?.Dispose();
+            moveFullImage = null;
+            pictureBoxCanvas.Capture = false;
+            old.Dispose();
+            SyncActiveLayerFromCanvas();
+            cloneStampHasSource = false;
+            cloneStampSourceLayerKey = null;
+            isModified = true;
+            isSaved = false;
+            MarkLayerThumbnailDirty();
+            RenderCompositeToCanvas(force: true);
+            RefreshActiveLayerThumbnail();
+            pictureBoxCanvas.Invalidate();
+        }
     }
 
     internal sealed class LayerVisibilityToggledEventArgs : EventArgs
@@ -12203,7 +13001,7 @@ namespace Carpathia
                 HeaderText = string.Empty,
                 Width = 70,
                 MinimumWidth = 70,
-                ImageLayout = DataGridViewImageCellLayout.Zoom,
+                ImageLayout = DataGridViewImageCellLayout.Normal,
                 SortMode = DataGridViewColumnSortMode.NotSortable,
                 Resizable = DataGridViewTriState.False
             };
@@ -12664,5 +13462,4 @@ namespace Carpathia
             }
         }
     }
-
 }

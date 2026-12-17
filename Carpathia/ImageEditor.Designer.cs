@@ -100,6 +100,7 @@
             imageListHistoryIcons = new ImageList(components);
             toolStripTools = new ToolStrip();
             mouseTool = new ToolStripButton();
+            moveTool = new ToolStripButton();
             toolStripSeparator11 = new ToolStripSeparator();
             selectTool = new ToolStripButton();
             magicSelectTool = new ToolStripButton();
@@ -336,6 +337,7 @@
             printPreviewDialog1 = new PrintPreviewDialog();
             dataGridViewImageColumn4 = new DataGridViewImageColumn();
             dataGridViewTextBoxColumn2 = new DataGridViewTextBoxColumn();
+            resizeTool = new ToolStripButton();
             toolStripContainer1.BottomToolStripPanel.SuspendLayout();
             toolStripContainer1.ContentPanel.SuspendLayout();
             toolStripContainer1.LeftToolStripPanel.SuspendLayout();
@@ -985,7 +987,6 @@
             // dataGridViewImageColumn3
             // 
             dataGridViewImageColumn3.HeaderText = "";
-            dataGridViewImageColumn3.ImageLayout = DataGridViewImageCellLayout.Zoom;
             dataGridViewImageColumn3.MinimumWidth = 70;
             dataGridViewImageColumn3.Name = "dataGridViewImageColumn3";
             dataGridViewImageColumn3.ReadOnly = true;
@@ -1108,7 +1109,7 @@
             tabPage2.Location = new Point(4, 4);
             tabPage2.Name = "tabPage2";
             tabPage2.Padding = new Padding(3);
-            tabPage2.Size = new Size(231, 724);
+            tabPage2.Size = new Size(231, 751);
             tabPage2.TabIndex = 1;
             tabPage2.Text = "History";
             tabPage2.UseVisualStyleBackColor = true;
@@ -1120,7 +1121,7 @@
             listViewHistory.LargeImageList = imageListHistoryIcons;
             listViewHistory.Location = new Point(3, 3);
             listViewHistory.Name = "listViewHistory";
-            listViewHistory.Size = new Size(225, 718);
+            listViewHistory.Size = new Size(225, 745);
             listViewHistory.TabIndex = 0;
             listViewHistory.UseCompatibleStateImageBehavior = false;
             listViewHistory.View = View.Details;
@@ -1154,7 +1155,7 @@
             toolStripTools.Dock = DockStyle.None;
             toolStripTools.Font = new Font("HarmonyOS Sans", 8.999999F, FontStyle.Regular, GraphicsUnit.Point, 0);
             toolStripTools.ImageScalingSize = new Size(20, 20);
-            toolStripTools.Items.AddRange(new ToolStripItem[] { mouseTool, toolStripSeparator11, selectTool, magicSelectTool, lassoTool, toolStripSeparator10, brushTool, penTool, eraserTool, bucketTool, sprayTool, addTextTool, drawShapeTool, toolStripSeparator51, cloneStampTool, toolStripSeparator6, colorDropTool, createWithAITool, zoomTool, toolStripSeparator9, foregroundColorButton, backgroundColorButton, toolStripSeparator7, pasteTool, copyTool, cutTool, toolStripButton9, toolStripSeparatorProfessional, cropTool, rotateTool, flipHTool, flipVTool, grayscaleTool, fitTool });
+            toolStripTools.Items.AddRange(new ToolStripItem[] { mouseTool, moveTool, resizeTool, toolStripSeparator11, selectTool, magicSelectTool, lassoTool, toolStripSeparator10, brushTool, penTool, eraserTool, bucketTool, sprayTool, addTextTool, drawShapeTool, toolStripSeparator51, cloneStampTool, toolStripSeparator6, colorDropTool, createWithAITool, zoomTool, toolStripSeparator9, foregroundColorButton, backgroundColorButton, toolStripSeparator7, pasteTool, copyTool, cutTool, toolStripButton9, toolStripSeparatorProfessional, cropTool, rotateTool, flipHTool, flipVTool, grayscaleTool, fitTool });
             toolStripTools.Location = new Point(0, 0);
             toolStripTools.Name = "toolStripTools";
             toolStripTools.Size = new Size(39, 759);
@@ -1175,6 +1176,19 @@
             mouseTool.Text = "Cursor";
             mouseTool.CheckedChanged += mouseTool_CheckedChanged;
             mouseTool.Click += mouseTool_Click;
+            // 
+            // moveTool
+            // 
+            moveTool.CheckOnClick = true;
+            moveTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
+            moveTool.Image = Properties.Resources.icons8_move_48;
+            moveTool.ImageTransparentColor = Color.Magenta;
+            moveTool.Name = "moveTool";
+            moveTool.Size = new Size(37, 24);
+            moveTool.Tag = "";
+            moveTool.Text = "Move";
+            moveTool.CheckedChanged += moveTool_CheckedChanged;
+            moveTool.Click += moveTool_Click;
             // 
             // toolStripSeparator11
             // 
@@ -1593,7 +1607,7 @@
             rotateTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             rotateTool.Image = Properties.Resources.icons8_rotate_48;
             rotateTool.Name = "rotateTool";
-            rotateTool.Size = new Size(37, 24);
+            rotateTool.Size = new Size(24, 24);
             rotateTool.Text = "Rotate";
             rotateTool.ToolTipText = "Rotate";
             rotateTool.Click += rotateTool_Click;
@@ -1603,7 +1617,7 @@
             flipHTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             flipHTool.Image = Properties.Resources.icons8_flip_horizontal_48;
             flipHTool.Name = "flipHTool";
-            flipHTool.Size = new Size(37, 24);
+            flipHTool.Size = new Size(24, 24);
             flipHTool.Text = "Flip H";
             flipHTool.ToolTipText = "Flip H";
             flipHTool.Click += flipHTool_Click;
@@ -1613,7 +1627,7 @@
             flipVTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             flipVTool.Image = Properties.Resources.icons8_flip_vertical_48;
             flipVTool.Name = "flipVTool";
-            flipVTool.Size = new Size(37, 24);
+            flipVTool.Size = new Size(24, 24);
             flipVTool.Text = "Flip V";
             flipVTool.ToolTipText = "Flip V";
             flipVTool.Click += flipVTool_Click;
@@ -1623,7 +1637,7 @@
             grayscaleTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             grayscaleTool.Image = Properties.Resources.icons8_black_and_white_48__1_;
             grayscaleTool.Name = "grayscaleTool";
-            grayscaleTool.Size = new Size(24, 38);
+            grayscaleTool.Size = new Size(24, 24);
             grayscaleTool.Text = "B&W";
             grayscaleTool.ToolTipText = "B&W";
             grayscaleTool.Click += grayscaleTool_Click;
@@ -1633,7 +1647,7 @@
             fitTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
             fitTool.Image = Properties.Resources.icons8_fit_to_page_48;
             fitTool.Name = "fitTool";
-            fitTool.Size = new Size(24, 38);
+            fitTool.Size = new Size(24, 24);
             fitTool.Text = "Fit";
             fitTool.ToolTipText = "Fit canvas in workspace";
             fitTool.Click += fitTool_Click;
@@ -3181,6 +3195,19 @@
             dataGridViewTextBoxColumn2.ReadOnly = true;
             dataGridViewTextBoxColumn2.SortMode = DataGridViewColumnSortMode.NotSortable;
             // 
+            // resizeTool
+            // 
+            resizeTool.CheckOnClick = true;
+            resizeTool.DisplayStyle = ToolStripItemDisplayStyle.Image;
+            resizeTool.Image = Properties.Resources.icons8_resize_48;
+            resizeTool.ImageTransparentColor = Color.Magenta;
+            resizeTool.Name = "resizeTool";
+            resizeTool.Size = new Size(37, 24);
+            resizeTool.Tag = "";
+            resizeTool.Text = "Resize";
+            resizeTool.CheckedChanged += resizeTool_CheckedChanged;
+            resizeTool.Click += resizeTool_Click;
+            // 
             // ImageEditor
             // 
             AllowDrop = true;
@@ -3581,6 +3608,8 @@
         private ToolStripSeparator toolStripSeparator48;
         private ToolStripMenuItem fullScreenToolStripMenuItem;
         private ToolStripButton toolStripButton1;
+        private ToolStripButton moveTool;
+        private ToolStripButton resizeTool;
     }
 
 }

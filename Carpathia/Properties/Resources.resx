@@ -355,6 +355,9 @@
   <data name="Sunglasses_Sparkle_10" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Sunglasses_Sparkle_10.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
+  <data name="splash" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\splash.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
   <data name="Stretch_Yawn_08" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Stretch_Yawn_08.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
@@ -451,11 +454,17 @@
   <data name="Butterfly_Chase_11" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Butterfly_Chase_11.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
+  <data name="icons8-dice-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\icons8-dice-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
   <data name="icons8-cut-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-cut-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Happy_Hearts_06" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Happy_Hearts_06.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="purr_sound_effect" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\purr_sound_effect.wav;System.IO.MemoryStream, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="Happy_Hearts_03" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Happy_Hearts_03.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -486,9 +495,6 @@
   </data>
   <data name="example_prompt_24" xml:space="preserve">
     <value>A surreal desert landscape with giant floating planets and purple skies</value>
-  </data>
-  <data name="Bubble_Gum_Blow_02" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\Bubble_Gum_Blow_02.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Happy_Hearts_12" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Happy_Hearts_12.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -552,6 +558,9 @@
   </data>
   <data name="icons8-flip-vertical-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-flip-vertical-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="Bubble_Gum_Pop_06" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Bubble_Gum_Pop_06.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Wink_05" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Wink_05.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -619,8 +628,8 @@
   <data name="example_prompt_18" xml:space="preserve">
     <value>A photorealistic supercar parked in a rainy neon-lit city street at midnight</value>
   </data>
-  <data name="example_prompt_26" xml:space="preserve">
-    <value>A cozy coffee shop on a rainy evening, warm interior lights and reflections</value>
+  <data name="webcam_take_photo" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\webcam_take_photo.wav;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="icons8-bold-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-bold-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -691,11 +700,14 @@
   <data name="Bubble_Gum_Blow_04" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Bubble_Gum_Blow_04.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
-  <data name="splash" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\splash.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  <data name="Sunglasses_Sparkle_12" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Sunglasses_Sparkle_12.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Watching_Butterfly_18" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Watching_Butterfly_18.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="HarmonyOS_Sans_Medium_Italic" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\HarmonyOS_Sans_Medium_Italic.ttf;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="Look_Left_to_Right_02" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Look_Left_to_Right_02.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -703,11 +715,14 @@
   <data name="icons8-cherry-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-cherry-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
+  <data name="icons8-move-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\icons8-move-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
   <data name="Watching_Butterfly_03" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Watching_Butterfly_03.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
-  <data name="Bubble_Gum_Pop_06" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\Bubble_Gum_Pop_06.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  <data name="icons8-success-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\icons8-success-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="HarmonyOS_Sans_Bold_Italic" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\HarmonyOS_Sans_Bold_Italic.ttf;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
@@ -808,11 +823,8 @@
   <data name="example_prompt_35" xml:space="preserve">
     <value>A breathtaking northern lights display above a snowy mountain village</value>
   </data>
-  <data name="HarmonyOS_Sans_Medium_Italic" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\HarmonyOS_Sans_Medium_Italic.ttf;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="Butterfly_Chase_02" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\Butterfly_Chase_02.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  <data name="Bubble_Gum_Blow_02" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Bubble_Gum_Blow_02.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Butterfly_Lands_On_Ear_04" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Butterfly_Lands_On_Ear_04.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -852,9 +864,6 @@
   </data>
   <data name="example_prompt_8" xml:space="preserve">
     <value>A modern living room with large windows and natural light</value>
-  </data>
-  <data name="webcam_take_photo" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\webcam_take_photo.wav;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="Walk_Cycle_01" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Walk_Cycle_01.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -924,6 +933,9 @@
   </data>
   <data name="HarmonyOS_Sans_Light" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\HarmonyOS_Sans_Light.ttf;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </data>
+  <data name="example_prompt_26" xml:space="preserve">
+    <value>A cozy coffee shop on a rainy evening, warm interior lights and reflections</value>
   </data>
   <data name="icons8-van-gogh-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-van-gogh-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -1018,17 +1030,11 @@
   <data name="icons8-rotate-481" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-rotate-481.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
-  <data name="Sunglasses_Sparkle_12" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\Sunglasses_Sparkle_12.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
-  </data>
   <data name="Watching_Butterfly_06" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Watching_Butterfly_06.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="example_prompt_5" xml:space="preserve">
     <value>A minimalist product photo of a luxury watch on a black background</value>
-  </data>
-  <data name="icons8-success-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\icons8-success-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Watching_Butterfly_09" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Watching_Butterfly_09.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -1078,8 +1084,8 @@
   <data name="Watching_Butterfly_07" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Watching_Butterfly_07.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
-  <data name="purr_sound_effect" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\purr_sound_effect.wav;System.IO.MemoryStream, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  <data name="Butterfly_Chase_02" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Butterfly_Chase_02.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="icons8-icy-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-icy-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -1138,7 +1144,7 @@
   <data name="icons8-hide-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\icons8-hide-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
-  <data name="icons8-dice-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\icons8-dice-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  <data name="icons8-resize-48" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\icons8-resize-48.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
 </root>
