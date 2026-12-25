@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <RootNamespace>Carpathia</RootNamespace>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
@@ -23,6 +23,7 @@
     <Copyright>© $(CopyrightYear) GeniusPilot2016. LibreCanvas is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.</Copyright>
     <NeutralLanguage>en-001</NeutralLanguage>
     <PackageIcon>librecanvas_icon.png</PackageIcon>
+    <StartupObject></StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
